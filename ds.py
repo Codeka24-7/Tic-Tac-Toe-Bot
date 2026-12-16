@@ -18,6 +18,7 @@ class GameState:
 
         self.board = [Piece.EMPTY]*9
         self.turn = Piece.X
+        self.hash = 0
 
 class Board_state(IntEnum):
     X_WIN = 1

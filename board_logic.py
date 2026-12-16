@@ -4,6 +4,12 @@ from ds import *
 # number of times move_generator has been entered (reset it to 0 before a measurement)
 nodes_searched = 0
 
+mem = [None]*(3**9)
+# for indexing i am treating the board to be a 9 digit number base 3.
+# empty : 0
+# X : 1 
+# O : 2
+
 # First let me check for wins. 
 # Else i will generate a move 
     #  if no moves available then this is a draw position
@@ -49,88 +55,92 @@ def evaluate_board(board:List[Piece]):
     plays a move 
     returns the board evaluation after this move
 """
-def play_move(board:List[Piece],p:Piece):
-    current_eval,best_pos,le = move_generator(board,p)
+def play_move(board:List[Piece],p:Piece,hash_curr:int):
+    best_pos,le = move_generator(board,p,hash_curr)
     
-    if best_pos is not None: board[best_pos] = p
+    if best_pos is not None: 
+        board[best_pos] = p
+        return hash_curr + (1 + (p == Piece.O))*(3**best_pos)
     
-    return current_eval
-    
+    return None
 
 """
     generates all possible moves from the current position 
-    returns the best move along with the evaluation of that move
+    returns the best_result move along with the evaluation of that move
 """
-def move_generator(board:List[Piece],p:Piece):
+def move_generator(board:List[Piece],p:Piece,hash_curr:int):
 
     global nodes_searched
     nodes_searched += 1
 
-    best_pos = None
-    visited = 0
+    if mem[hash_curr] is None:
 
-    # also marking the cells which are not empty
-    for i in range(0,9):
-        if board[i] != Piece.EMPTY:
-            visited |= 1 << i
+        best_pos = None
+        visited = 0
 
-    if visited == 0x000001FF :
-        return Board_state.DRAW,None,None
-
-
-    if(p == Piece.X):
-
-        best = float("-inf")
-
-        # Exploring all the possibilities
+        # also marking the cells which are not empty
         for i in range(0,9):
-            if not ((visited >> i) & 1) :
-
-                board_dup = board.copy()
-                
-                board_dup[i] = p
+            if board[i] != Piece.EMPTY:
                 visited |= 1 << i
 
-                curr_evaluation = evaluate_board(board_dup)
-                leaf_evaluation = None
-                if(curr_evaluation == Board_state.NON_TERMINAL):
-                    nce,b,leaf_evaluation = move_generator(board_dup,Piece(-p))
-                else:
-                    leaf_evaluation = curr_evaluation
+        if visited == 0x000001FF :
+            return None,None
 
-                # Win for X is +1 , so i am taking max of all possibilities
-                if leaf_evaluation > best :
-                    best = leaf_evaluation
-                    best_pos = i
-                    best_curr_eval = curr_evaluation
-                
 
-        return best_curr_eval,best_pos,best
+        if(p == Piece.X):
 
-    else:
+            best_result = float("-inf")
 
-        best = float("inf")
+            # Exploring all the possibilities
+            for i in range(0,9):
+                if not ((visited >> i) & 1) :
 
-        # Exploring all the possibilities
+                    board_dup = board.copy()
+                    
+                    board_dup[i] = p
+                    visited |= 1 << i
+                    hash_dup_board = hash_curr + (3**i)
 
-        for i in range(0,9):
-            if not ((visited >> i) & 1) :
+                    curr_evaluation = evaluate_board(board_dup)
+                    leaf_evaluation = None
+                    if(curr_evaluation == Board_state.NON_TERMINAL):
+                        b,leaf_evaluation = move_generator(board_dup,Piece(-p),hash_dup_board)
+                    else:
+                        leaf_evaluation = curr_evaluation
 
-                board_dup = board.copy()
+                    # Win for X is +1 , so i am taking max of all possibilities
+                    if leaf_evaluation > best_result :
+                        best_result = leaf_evaluation
+                        best_pos = i
 
-                board_dup[i] = p
-                visited |= 1 << i
+            mem[hash_curr] = best_pos, best_result
 
-                curr_evaluation = evaluate_board(board_dup)
-                if(curr_evaluation == Board_state.NON_TERMINAL):
-                    nce,b,leaf_evaluation = move_generator(board_dup,Piece(-p))
-                else:
-                    leaf_evaluation = curr_evaluation
-                
-                # Win for O is -1 , so i am taking min of all possibilities
-                if leaf_evaluation < best :
-                    best = leaf_evaluation
-                    best_pos = i
-                    best_curr_eval = curr_evaluation
+        else:
 
-        return best_curr_eval,best_pos,best
+            best_result = float("inf")
+
+            # Exploring all the possibilities
+
+            for i in range(0,9):
+                if not ((visited >> i) & 1) :
+
+                    board_dup = board.copy()
+
+                    board_dup[i] = p
+                    visited |= 1 << i
+                    hash_dup_board = hash_curr + 2*(3**i)
+
+                    curr_evaluation = evaluate_board(board_dup)
+                    if(curr_evaluation == Board_state.NON_TERMINAL):
+                        b,leaf_evaluation = move_generator(board_dup,Piece(-p),hash_dup_board)
+                    else:
+                        leaf_evaluation = curr_evaluation
+                    
+                    # Win for O is -1 , so i am taking min of all possibilities
+                    if leaf_evaluation < best_result :
+                        best_result = leaf_evaluation
+                        best_pos = i
+
+            mem[hash_curr] = best_pos, best_result
+
+    return mem[hash_curr]

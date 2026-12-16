@@ -14,6 +14,23 @@ def make(s):
     return [{"X": X, "O": O, ".": E}[c] for c in s.replace(" ", "")]
 
 
+def code(board):
+    """The board as a base-3 number: empty 0, X 1, O 2 (cell i has weight 3**i). Must match board_logic."""
+    return sum({E: 0, X: 1, O: 2}[c] * 3 ** i for i, c in enumerate(board))
+
+
+def search(board, player):
+    """move_generator with the hash worked out from the board -> (best_pos, best_score)."""
+    return bl.move_generator(board, player, code(board))
+
+
+@pytest.fixture(autouse=True)
+def fresh_memo():
+    """Every test starts with an empty memo table and a zeroed counter, so test order never matters."""
+    bl.mem = [None] * (3 ** 9)
+    bl.nodes_searched = 0
+
+
 # ---------------------------------------------------------------- evaluate_board
 
 @pytest.mark.parametrize("line", LINES)
@@ -43,9 +60,18 @@ def test_win_on_the_last_cell_is_a_win_not_a_draw():
 
 def test_play_move_can_use_cell_zero():
     board = make(".XX .OO ...")          # X wins by playing cell 0
-    result = bl.play_move(board, X)
+    new_hash = bl.play_move(board, X, code(board))
     assert board[0] == X
-    assert result == Board_state.X_WIN
+    assert bl.evaluate_board(board) == Board_state.X_WIN
+    assert new_hash == code(board)       # the returned hash matches the new board
+
+
+def test_play_move_returns_the_hash_of_the_new_board():
+    board = [E] * 9
+    h = 0
+    for player in (X, O, X, O):
+        h = bl.play_move(board, player, h)
+        assert h == code(board)
 
 
 # ---------------------------------------------------------------- move choice
@@ -56,7 +82,7 @@ def test_play_move_can_use_cell_zero():
 ])
 def test_takes_an_immediate_win(board, player, cell, expected):
     # (cell is the lowest empty cell, so it is also the first winning move the search meets)
-    _, best_pos, best = bl.move_generator(make(board), player)
+    best_pos, best = search(make(board), player)
     assert best_pos == cell
     assert best == expected
 
@@ -66,12 +92,12 @@ def test_takes_an_immediate_win(board, player, cell, expected):
     ("O.. XX. O.X", O),     # X threatens 3-4-5; any move except 5 loses at once
 ])
 def test_blocks_an_immediate_loss(board, player):
-    _, best_pos, _ = bl.move_generator(make(board), player)
+    best_pos, _ = search(make(board), player)
     assert best_pos == 5
 
 
 def test_empty_board_is_a_draw_with_best_play():
-    _, _, best = bl.move_generator([E] * 9, X)
+    _, best = search([E] * 9, X)
     assert best == Board_state.DRAW
 
 
@@ -115,54 +141,63 @@ def test_search_score_matches_reference_minimax_on_every_position():
     positions = reachable_unfinished_positions()
     assert len(positions) == 4520
     for board, player in positions:
-        _, _, best = bl.move_generator(board, player)
+        _, best = search(board, player)
         assert int(best) == ref_score(tuple(board), player), (board, player)
 
 
 # ---------------------------------------------------------------- whole engine
 
-def _human_plays_everything(board, human, bot, results):
+def _human_plays_everything(board, h, human, bot, results):
+    """Human tries every legal move at every turn; the bot answers with play_move."""
     for i in range(9):
         if board[i] != E:
             continue
         b = board.copy()
         b[i] = human
+        h1 = h + {X: 1, O: 2}[human] * 3 ** i          # the hash main.py keeps for the user's move
         state = bl.evaluate_board(b)
         if state == Board_state.NON_TERMINAL:
-            state = bl.play_move(b, bot)
+            h1 = bl.play_move(b, bot, h1)
+            assert h1 == code(b)                        # hash stayed in step with the board
+            state = bl.evaluate_board(b)
         if state == Board_state.NON_TERMINAL:
-            _human_plays_everything(b, human, bot, results)
+            _human_plays_everything(b, h1, human, bot, results)
         else:
             results.append(state)
 
 
 def test_bot_never_loses_as_o():
     results = []
-    _human_plays_everything([E] * 9, X, O, results)
+    _human_plays_everything([E] * 9, 0, X, O, results)
     assert results and Board_state.X_WIN not in results
 
 
 def test_bot_never_loses_as_x():
     board = [E] * 9
-    bl.play_move(board, X)               # bot opens
+    h = bl.play_move(board, X, 0)        # bot opens
     results = []
-    _human_plays_everything(board, O, X, results)
+    _human_plays_everything(board, h, O, X, results)
     assert results and Board_state.O_WIN not in results
 
 
-# ---------------------------------------------------------------- node counter
+# ---------------------------------------------------------------- node counter and memo
 
 def test_node_counter_counts_calls():
     # one empty cell, X to move, the last move gives a draw -> exactly one call, no recursion
-    bl.nodes_searched = 0
-    _, _, best = bl.move_generator(make("XOX XOO OX."), X)
+    best_pos, best = search(make("XOX XOO OX."), X)
     assert bl.nodes_searched == 1
-    assert best == Board_state.DRAW
+    assert (best_pos, best) == (8, Board_state.DRAW)
 
 
-def test_node_counter_report(capsys):
-    bl.nodes_searched = 0
-    bl.move_generator([E] * 9, X)
+def test_memo_answers_a_repeated_position_in_one_call():
+    search([E] * 9, X)
+    first = bl.nodes_searched
+    search([E] * 9, X)
+    assert bl.nodes_searched == first + 1     # second time: one call, straight from the table
+
+
+def test_memo_cuts_the_work_from_the_empty_board(capsys):
+    search([E] * 9, X)
     with capsys.disabled():
-        print(f"\n[nodes searched from the empty board: {bl.nodes_searched}]")
-    assert bl.nodes_searched > 0
+        print(f"\n[nodes searched from the empty board: {bl.nodes_searched}  (was 294778 before memoization)]")
+    assert bl.nodes_searched < 20_000

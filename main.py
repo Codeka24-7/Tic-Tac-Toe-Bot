@@ -20,8 +20,9 @@ while True:
     if user_turn:
         user_move = get_user_move()
         gs.board[user_move] = user_piece
+        gs.hash += (1+(user_piece == Piece.O))*(3**user_move)
     else:
-        play_move(gs.board, bot_piece)
+        gs.hash = play_move(gs.board, bot_piece, gs.hash)
 
     # draw after EVERY move, so the window always matches gs.board
     draw_board(gs.board)
