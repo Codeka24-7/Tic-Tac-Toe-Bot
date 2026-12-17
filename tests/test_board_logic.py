@@ -34,7 +34,7 @@ def fresh_memo():
 # ---------------------------------------------------------------- evaluate_board
 
 @pytest.mark.parametrize("line", LINES)
-@pytest.mark.parametrize("piece, expected", [(X, Board_state.X_WIN), (O, Board_state.O_WIN)])
+@pytest.mark.parametrize("piece, expected", [(X, Board_state.WIN), (O, Board_state.WIN)])
 def test_every_line_wins_for_both_players(line, piece, expected):
     board = [E] * 9
     for i in line:
@@ -53,7 +53,7 @@ def test_unfinished_game_is_not_a_draw():
 
 def test_win_on_the_last_cell_is_a_win_not_a_draw():
     # board is full, but X completed the 0-4-8 diagonal
-    assert bl.evaluate_board(make("XOX OXO OXX")) == Board_state.X_WIN
+    assert bl.evaluate_board(make("XOX OXO OXX")) == Board_state.WIN
 
 
 # ---------------------------------------------------------------- play_move
@@ -62,7 +62,7 @@ def test_play_move_can_use_cell_zero():
     board = make(".XX .OO ...")          # X wins by playing cell 0
     new_hash = bl.play_move(board, X, code(board))
     assert board[0] == X
-    assert bl.evaluate_board(board) == Board_state.X_WIN
+    assert bl.evaluate_board(board) == Board_state.WIN
     assert new_hash == code(board)       # the returned hash matches the new board
 
 
@@ -77,8 +77,8 @@ def test_play_move_returns_the_hash_of_the_new_board():
 # ---------------------------------------------------------------- move choice
 
 @pytest.mark.parametrize("board, player, cell, expected", [
-    (".XX .OO ...", X, 0, Board_state.X_WIN),    # X completes the top row
-    (".OO X.X .X.", O, 0, Board_state.O_WIN),    # O completes the top row
+    (".XX .OO ...", X, 0, Board_state.WIN),    # X completes the top row
+    (".OO X.X .X.", O, 0, Board_state.WIN),    # O completes the top row
 ])
 def test_takes_an_immediate_win(board, player, cell, expected):
     # (cell is the lowest empty cell, so it is also the first winning move the search meets)
@@ -105,16 +105,20 @@ def test_empty_board_is_a_draw_with_best_play():
 
 @lru_cache(maxsize=None)
 def ref_score(board, player):
-    """Plain textbook minimax on a tuple board. Slow but obviously correct."""
-    state = bl.evaluate_board(list(board))
-    if state != Board_state.NON_TERMINAL:
-        return int(state)
+    """Plain textbook minimax on a tuple board, always scored from X's side
+    (+1 X wins, -1 O wins, 0 draw). Deliberately NOT negamax, so it is an independent check."""
     scores = []
     for i in range(9):
         if board[i] == E:
             nb = list(board)
             nb[i] = player
-            scores.append(ref_score(tuple(nb), Piece(-player)))
+            state = bl.evaluate_board(nb)
+            if state == Board_state.WIN:          # the player who just moved completed a line
+                scores.append(+1 if player == X else -1)
+            elif state == Board_state.DRAW:
+                scores.append(0)
+            else:
+                scores.append(ref_score(tuple(nb), Piece(-player)))
     return max(scores) if player == X else min(scores)
 
 
@@ -142,7 +146,8 @@ def test_search_score_matches_reference_minimax_on_every_position():
     assert len(positions) == 4520
     for board, player in positions:
         _, best = search(board, player)
-        assert int(best) == ref_score(tuple(board), player), (board, player)
+        # negamax scores from the mover's side, ref_score from X's side: int(player) is +1 for X, -1 for O
+        assert int(best) == int(player) * ref_score(tuple(board), player), (board, player)
 
 
 # ---------------------------------------------------------------- whole engine
@@ -156,20 +161,24 @@ def _human_plays_everything(board, h, human, bot, results):
         b[i] = human
         h1 = h + {X: 1, O: 2}[human] * 3 ** i          # the hash main.py keeps for the user's move
         state = bl.evaluate_board(b)
+        mover = human
         if state == Board_state.NON_TERMINAL:
             h1 = bl.play_move(b, bot, h1)
             assert h1 == code(b)                        # hash stayed in step with the board
             state = bl.evaluate_board(b)
+            mover = bot
         if state == Board_state.NON_TERMINAL:
             _human_plays_everything(b, h1, human, bot, results)
+        elif state == Board_state.WIN:                  # WIN means the player who just moved won
+            results.append("human wins" if mover == human else "bot wins")
         else:
-            results.append(state)
+            results.append("draw")
 
 
 def test_bot_never_loses_as_o():
     results = []
     _human_plays_everything([E] * 9, 0, X, O, results)
-    assert results and Board_state.X_WIN not in results
+    assert results and "human wins" not in results
 
 
 def test_bot_never_loses_as_x():
@@ -177,7 +186,7 @@ def test_bot_never_loses_as_x():
     h = bl.play_move(board, X, 0)        # bot opens
     results = []
     _human_plays_everything(board, h, O, X, results)
-    assert results and Board_state.O_WIN not in results
+    assert results and "human wins" not in results
 
 
 # ---------------------------------------------------------------- node counter and memo

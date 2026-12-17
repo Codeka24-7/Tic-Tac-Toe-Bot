@@ -42,7 +42,7 @@ def evaluate_board(board:List[Piece]):
     for idx1 , idx2, idx3 in winning_pos:
         p = board[idx1]
         if p != Piece.EMPTY and eq3(idx1,idx2,idx3): 
-            return Board_state.X_WIN if p == Piece.X else Board_state.O_WIN
+            return Board_state.WIN
 
     for p in board:
         if p == Piece.EMPTY:
@@ -86,61 +86,30 @@ def move_generator(board:List[Piece],p:Piece,hash_curr:int):
         if visited == 0x000001FF :
             return None,None
 
+        best_result = float("-inf")
 
-        if(p == Piece.X):
+        # Exploring all the possibilities
+        for i in range(0,9):
+            if not ((visited >> i) & 1) :
 
-            best_result = float("-inf")
+                board_dup = board.copy()
+                
+                board_dup[i] = p
+                visited |= 1 << i
+                hash_dup_board = hash_curr + (1 + (p == Piece.O)) * (3**i)
 
-            # Exploring all the possibilities
-            for i in range(0,9):
-                if not ((visited >> i) & 1) :
+                curr_evaluation = evaluate_board(board_dup)
+                leaf_evaluation = None
+                if(curr_evaluation == Board_state.NON_TERMINAL):
+                    b,leaf_evaluation = move_generator(board_dup,Piece(-p),hash_dup_board)
+                    leaf_evaluation = -leaf_evaluation
+                else:
+                    leaf_evaluation = curr_evaluation
 
-                    board_dup = board.copy()
-                    
-                    board_dup[i] = p
-                    visited |= 1 << i
-                    hash_dup_board = hash_curr + (3**i)
+                if leaf_evaluation > best_result :
+                    best_result = leaf_evaluation
+                    best_pos = i
 
-                    curr_evaluation = evaluate_board(board_dup)
-                    leaf_evaluation = None
-                    if(curr_evaluation == Board_state.NON_TERMINAL):
-                        b,leaf_evaluation = move_generator(board_dup,Piece(-p),hash_dup_board)
-                    else:
-                        leaf_evaluation = curr_evaluation
-
-                    # Win for X is +1 , so i am taking max of all possibilities
-                    if leaf_evaluation > best_result :
-                        best_result = leaf_evaluation
-                        best_pos = i
-
-            mem[hash_curr] = best_pos, best_result
-
-        else:
-
-            best_result = float("inf")
-
-            # Exploring all the possibilities
-
-            for i in range(0,9):
-                if not ((visited >> i) & 1) :
-
-                    board_dup = board.copy()
-
-                    board_dup[i] = p
-                    visited |= 1 << i
-                    hash_dup_board = hash_curr + 2*(3**i)
-
-                    curr_evaluation = evaluate_board(board_dup)
-                    if(curr_evaluation == Board_state.NON_TERMINAL):
-                        b,leaf_evaluation = move_generator(board_dup,Piece(-p),hash_dup_board)
-                    else:
-                        leaf_evaluation = curr_evaluation
-                    
-                    # Win for O is -1 , so i am taking min of all possibilities
-                    if leaf_evaluation < best_result :
-                        best_result = leaf_evaluation
-                        best_pos = i
-
-            mem[hash_curr] = best_pos, best_result
+        mem[hash_curr] = best_pos, best_result
 
     return mem[hash_curr]

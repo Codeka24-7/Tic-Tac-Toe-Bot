@@ -21,7 +21,6 @@ class GameState:
         self.hash = 0
 
 class Board_state(IntEnum):
-    X_WIN = 1
-    O_WIN = -1
+    WIN = 1
     DRAW = 0
     NON_TERMINAL = 2
