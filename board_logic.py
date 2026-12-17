@@ -15,18 +15,17 @@ def evaluate_board(board:List[Piece],curr_move:int|None = None):
         for idx1 , idx2, idx3 in LINES:
             p = board[idx1]
             if p != Piece.EMPTY and board[idx1] == board[idx2] and board[idx2] == board[idx3]: 
-                return Board_state.WIN
+                return BoardEvaluation.WIN
 
     else:
         
         p = board[curr_move] # the piece just placed
         if any(board[a] == board[b] == board[c] == p
                 for a, b, c in LINES_THROUGH[curr_move]):
-            return Board_state.WIN
+            return BoardEvaluation.WIN
 
 
-    for p in board:
-        if p == Piece.EMPTY:
-            return Board_state.NON_TERMINAL
+    if Piece.EMPTY in board:
+        return BoardEvaluation.NON_TERMINAL
 
-    return Board_state.DRAW
+    return BoardEvaluation.DRAW

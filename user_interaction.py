@@ -130,14 +130,14 @@ def get_user_move():
     return _move_var.get()
 
 
-def display_result(board_state: Board_state, last_mover: Piece):
-    """Show the final result. Board_state.WIN does not say who won, so `last_mover`
-    (the piece that made the final move) is the winner when board_state is WIN."""
+def display_result(result: BoardEvaluation, last_mover: Piece):
+    """Show the final result. BoardEvaluation.WIN does not say who won, so `last_mover`
+    (the piece that made the final move) is the winner when `result` is WIN."""
     _init()
-    match board_state:
-        case Board_state.WIN:
+    match result:
+        case BoardEvaluation.WIN:
             msg = "X wins!" if last_mover == Piece.X else "O wins!"
-        case Board_state.DRAW:
+        case BoardEvaluation.DRAW:
             msg = "It's a draw!"
         case _:
             return

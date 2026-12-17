@@ -13,7 +13,23 @@ class GameState:
         self.turn = Piece.X
         self.hash = 0
 
-class Board_state(IntEnum):
+    def place(self, cell):
+        """The side to move plays `cell`: updates board, hash and turn together."""
+        p = self.turn
+        self.board[cell] = p
+        self.hash += (1 + (p == Piece.O)) * 3**cell   # the only place this formula lives
+        self.turn = Piece(-p)
+
+    def copy(self):
+        """An independent copy (the board list is copied, not shared)."""
+        new = GameState()
+        new.board = self.board.copy()
+        new.turn = self.turn
+        new.hash = self.hash
+        return new
+
+
+class BoardEvaluation(IntEnum):
     
     WIN = 1
     DRAW = 0
