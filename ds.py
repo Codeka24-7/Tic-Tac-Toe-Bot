@@ -5,13 +5,6 @@ class Piece(IntEnum):
     EMPTY = 0
     X = 1
 
-class Player:
-
-    def __init__(self, p):
-        
-        self.piece = p
-
-
 class GameState:
 
     def __init__(self):
@@ -21,6 +14,7 @@ class GameState:
         self.hash = 0
 
 class Board_state(IntEnum):
+    
     WIN = 1
     DRAW = 0
     NON_TERMINAL = 2
