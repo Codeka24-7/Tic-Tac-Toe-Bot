@@ -5,7 +5,10 @@ from search import Searcher
 
 gs = GameState()
 
-user_piece = ask_choice()
+user_piece, start_moves = ask_choice()
+
+for cell in start_moves:     # replay a custom starting position (if any)
+    gs.place(cell)
 
 searcher = Searcher()
 
